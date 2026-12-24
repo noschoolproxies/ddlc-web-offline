@@ -1,0 +1,677 @@
+<!doctype html>
+<html lang="en-us">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+  <title>Doki Doki Literature Club! (Offline Loader)</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <style>
+    body,html{margin:0;padding:0;width:100%;height:100%;background:#000;color:#eee;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;overscroll-behavior:none;overflow:hidden}
+    #canvas,#overlayDiv{position:absolute;top:0;left:0;width:100%;height:100%;border:0 none}
+    #canvas{background:#000}
+    #presplash{position:absolute;top:0;left:0;display:none;margin:auto;width:100%;height:100%;object-fit:contain;background:#000;z-index:25;pointer-events:none}
+    #loaderUI{position:fixed;inset:0;width:100vw;height:100vh;display:flex;align-items:center;justify-content:center;background-color:#000;background-image:url(https://www.thumbculture.co.uk/wp-content/uploads/2020/06/maxresdefault.jpg);background-position:center center;background-repeat:no-repeat;background-size:cover;z-index:1000;padding:20px;box-sizing:border-box}
+    .upload-btn{display:inline-block;background:#ff7eb3;color:#141417;font-weight:700;font-size:1rem;padding:14px 28px;border-radius:10px;cursor:pointer;box-shadow:0 10px 30px rgba(0,0,0,.55);transition:transform .12s ease,background .2s ease;user-select:none}
+    .upload-btn:hover{background:#ff9bc4;transform:translateY(-2px)}
+    .upload-btn:active{transform:translateY(0)}
+    #folderInput{display:none}
+    .hidden{visibility:hidden;opacity:0;transition:visibility 0s .25s,opacity .25s linear}
+    .visible{visibility:visible;opacity:1;transition:opacity .1s linear}
+    #inputDiv,#statusDiv{background:rgba(0,0,0,.75);width:50%;margin:auto;min-width:340px;padding:10px;position:absolute;top:0;left:0;right:0;border-radius:0 0 5px 5px;z-index:50}
+    #statusDiv{cursor:pointer}
+    #statusDiv.permanently-hidden{display:none!important}
+    #statusProgress{display:none;width:100%}
+    #inputDiv{width:65%;padding-left:10px;padding-right:20px}
+    #inputPrompt{color:#eee;font-size:150%;margin:1em 0}
+    #inputText{width:100%;font-size:175%;padding:5px;background:inherit;color:#eee}
+    #ContextContainer{position:absolute;left:0;top:0;color:#fff;z-index:60}
+    #ContextContainer.shown{background:rgba(0,0,0,.5);border-radius:0 0 5px 0}
+    #ContextButton{text-decoration:none;color:#d3d3d3;font-size:xx-large;cursor:pointer;user-select:none;padding:10px;opacity:.75;display:inline-block}
+    #ContextButton:hover{opacity:1;color:#fff}
+    #ContextMenu{display:none;padding:0 8px 8px}
+    #ContextMenu.open{display:block}
+    #ContextMenu a{text-decoration:none;color:#d3d3d3;background:#444;height:48px;width:250px;border-radius:5px;border:1px solid #d3d3d3;display:flex;align-items:center;justify-content:center;margin:5px}
+    #ContextMenu a:hover{background:#555;color:#fff}
+    #charExplorer{position:absolute;top:56px;left:16px;width:300px;background:rgba(24,24,28,.96);border:1px solid rgba(255,182,193,.35);border-radius:10px;box-shadow:0 16px 40px rgba(0,0,0,.65);z-index:80;display:none;overflow:hidden;font-size:.9rem}
+    #charExplorer.open{display:block}
+    .explorer-header{display:flex;align-items:center;justify-content:space-between;padding:10px 14px;background:rgba(255,182,193,.12);border-bottom:1px solid rgba(255,182,193,.2);font-weight:600;color:#ffb7d5}
+    .explorer-close{background:0 0;border:none;color:#ccc;font-size:1.1rem;cursor:pointer;padding:0 4px}
+    .explorer-close:hover{color:#fff}
+    .explorer-path{padding:6px 14px;font-family:monospace;font-size:.78rem;color:#aaa;background:rgba(0,0,0,.25);border-bottom:1px solid rgba(255,255,255,.06)}
+    #charList{list-style:none;margin:0;padding:8px;max-height:240px;overflow-y:auto}
+    .char-item{display:flex;align-items:center;justify-content:space-between;padding:8px 10px;border-radius:6px;margin-bottom:4px;background:rgba(255,255,255,.04)}
+    .char-item:hover{background:rgba(255,255,255,.08)}
+    .char-name{font-family:monospace;color:#eee;word-break:break-all}
+    .char-del-btn{background:#c93c53;color:#fff;border:none;border-radius:5px;padding:4px 9px;font-size:.78rem;cursor:pointer;margin-left:8px;flex-shrink:0}
+    .char-del-btn:hover{background:#e04f67}
+    .explorer-footer{display:flex;justify-content:space-between;align-items:center;padding:8px 12px;border-top:1px solid rgba(255,255,255,.08);font-size:.78rem;color:#aaa}
+    .explorer-refresh{background:#333;color:#eee;border:1px solid #555;border-radius:5px;padding:3px 8px;cursor:pointer;font-size:.78rem}
+    .explorer-refresh:hover{background:#444}
+  </style>
+</head>
+<body>
+  <div id="loaderUI">
+    <label for="folderInput" class="upload-btn">Select Game Folder</label>
+    <input id="folderInput" type="file" webkitdirectory directory multiple="multiple">
+  </div>
+  <canvas id="canvas" oncontextmenu="event.preventDefault()" tabindex="-1"></canvas>
+  <div id="overlayDiv"></div>
+  <img id="presplash" alt="Presplash">
+
+  <div id="ContextContainer">
+    <a id="ContextButton" title="Menu">&#8801;</a>
+    <div id="ContextMenu">
+      <input id="ID_SavegamesImport" type="file" onchange="onSavegamesImport(this)" accept="application/zip" style="display:none">
+      <a href="javascript:toggleCharExplorer();">Open characters/ Folder</a>
+      <a href="javascript:document.getElementById('ID_SavegamesImport').click();">Import Saves</a>
+      <a href="javascript:onSavegamesExport();">Export Saves</a>
+      <a href="javascript:FSDownload('/log.txt', 'text/plain');">Download Log</a>
+      <a href="https://www.renpy.org/" target="_blank">Powered by Ren'Py</a>
+    </div>
+  </div>
+
+  <div id="charExplorer" aria-label="Virtual Characters Folder">
+    <div class="explorer-header">
+      <span>characters/</span>
+      <button class="explorer-close" id="charCloseBtn" title="Close">&times;</button>
+    </div>
+    <div class="explorer-path" id="charPathLabel">Scanning virtual filesystem...</div>
+    <ul id="charList"></ul>
+    <div class="explorer-footer">
+      <span id="charStatusMsg">Ready</span>
+      <button class="explorer-refresh" id="charRefreshBtn">Refresh</button>
+    </div>
+  </div>
+
+  <div id="statusDiv" class="hidden" title="Click to hide permanently">
+    <div id="statusTextDiv"></div>
+    <progress id="statusProgress" value="0" max="100"></progress>
+  </div>
+  <div id="inputDiv" class="hidden">
+    <form id="inputForm">
+      <div id="inputPrompt"></div>
+      <input id="inputText" type="text">
+    </form>
+  </div>
+
+  <script>
+    const folderInput = document.getElementById('folderInput');
+    const loaderUI = document.getElementById('loaderUI');
+    const presplash = document.getElementById('presplash');
+    const statusDiv = document.getElementById('statusDiv');
+    const contextContainer = document.getElementById('ContextContainer');
+    const contextButton = document.getElementById('ContextButton');
+    const contextMenu = document.getElementById('ContextMenu');
+
+    contextButton.addEventListener('click', (e) => {
+      e.preventDefault();
+      const isOpen = contextMenu.classList.toggle('open');
+      contextContainer.classList.toggle('shown', isOpen);
+    });
+
+    // Permanently hide the status box when clicked
+    statusDiv.addEventListener('click', () => {
+      statusDiv.classList.add('permanently-hidden');
+      statusDiv.classList.remove('visible');
+      statusDiv.classList.add('hidden');
+    });
+
+    // Map of normalized relative paths to Blob URLs and raw File objects
+    const virtualFiles = new Map();
+    const rawFiles = new Map();
+    // Track character files deleted by the user so they stay deleted across reloads
+    const deletedCharFiles = new Set();
+    let pendingCharReload = false;
+    let engineLoadedOnce = false;
+    let enforceTimer = null;
+
+    function joinFsPath(dir, name) {
+      if (!dir || dir === '/') return `/${name}`;
+      return `${dir.replace(/\/+$/, '')}/${name}`;
+    }
+
+    // Guard document mouse listeners from Ren'Py throwing when internal mouse structs
+    // are not yet initialized or were cleared during a restart.
+    const originalDocAddEventListener = Document.prototype.addEventListener;
+    Document.prototype.addEventListener = function (type, listener, options) {
+      if (typeof listener === 'function' && (type === 'mousemove' || type === 'mousedown' || type === 'mouseup' || type === 'pointermove')) {
+        const wrapped = function (e) {
+          try {
+            return listener.call(this, e);
+          } catch (err) {
+            if (err && typeof err.message === 'string' && err.message.includes('mouse_x')) {
+              return;
+            }
+            throw err;
+          }
+        };
+        return originalDocAddEventListener.call(this, type, wrapped, options);
+      }
+      return originalDocAddEventListener.call(this, type, listener, options);
+    };
+
+    // --- IndexedDB cache so a clean page reload skips re-uploading your folder ---
+    const DB_NAME = 'DDLC_Offline_Loader_DB';
+    const DB_STORE = 'files';
+
+    function openCacheDB() {
+      return new Promise((resolve, reject) => {
+        try {
+          const req = indexedDB.open(DB_NAME, 1);
+          req.onupgradeneeded = () => {
+            const db = req.result;
+            if (!db.objectStoreNames.contains(DB_STORE)) {
+              db.createObjectStore(DB_STORE);
+            }
+          };
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => reject(req.error);
+        } catch (err) {
+          reject(err);
+        }
+      });
+    }
+
+    async function saveSessionToDB() {
+      try {
+        const db = await openCacheDB();
+        return new Promise((resolve, reject) => {
+          const tx = db.transaction(DB_STORE, 'readwrite');
+          const store = tx.objectStore(DB_STORE);
+          store.put(Array.from(rawFiles.entries()), 'rawFiles');
+          store.put(Array.from(deletedCharFiles), 'deletedCharFiles');
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error);
+        });
+      } catch (err) {
+        console.warn('IndexedDB save failed:', err);
+      }
+    }
+
+    async function loadSessionFromDB() {
+      try {
+        const db = await openCacheDB();
+        return new Promise((resolve) => {
+          const tx = db.transaction(DB_STORE, 'readonly');
+          const store = tx.objectStore(DB_STORE);
+          const filesReq = store.get('rawFiles');
+          const delReq = store.get('deletedCharFiles');
+          tx.oncomplete = () => {
+            resolve({
+              rawEntries: filesReq.result || null,
+              deletedList: delReq.result || []
+            });
+          };
+          tx.onerror = () => resolve({ rawEntries: null, deletedList: [] });
+        });
+      } catch (err) {
+        return { rawEntries: null, deletedList: [] };
+      }
+    }
+
+    // Boot Ren'Py using whatever is currently loaded in virtualFiles/rawFiles
+    async function bootRenPy() {
+      const required = ['game.zip', 'renpy-pre.js', 'renpy.js', 'renpy.wasm', 'renpy.data'];
+      const missing = required.filter(name => !rawFiles.has(name));
+      if (missing.length > 0) {
+        loaderUI.style.display = 'flex';
+        console.error('Missing required files:', missing.join(', '));
+        return;
+      }
+
+      const presplashKey = ['web-presplash.jpg', 'web-presplash.png', 'web-presplash.webp'].find(k => virtualFiles.has(k))
+        || Array.from(virtualFiles.keys()).find(k => /(?:^|\/)web-presplash\.(?:jpg|jpeg|png|webp)$/i.test(k));
+      if (presplashKey) {
+        presplash.src = virtualFiles.get(presplashKey);
+        presplash.style.display = 'block';
+      }
+
+      window.gameZipURL = virtualFiles.get('game.zip');
+
+      window.Module = window.Module || {};
+      if (typeof window.Module.mouse_x === 'undefined') window.Module.mouse_x = 0;
+      if (typeof window.Module.mouse_y === 'undefined') window.Module.mouse_y = 0;
+      window.Module.locateFile = function (path) {
+        const clean = path.replace(/^\.\//, '');
+        if (virtualFiles.has(clean)) {
+          return virtualFiles.get(clean);
+        }
+        const match = Array.from(virtualFiles.keys()).find(k => clean.endsWith(k));
+        return match ? virtualFiles.get(match) : path;
+      };
+
+      function hidePresplash() {
+        presplash.style.display = 'none';
+      }
+      window.hidePresplash = hidePresplash;
+      window.Module.postRun = window.Module.postRun || [];
+      window.Module.postRun.push(() => {
+        setTimeout(hidePresplash, 1200);
+        if (deletedCharFiles.size > 0) {
+          enforceDeletedCharFiles();
+        }
+      });
+
+      window.Module.onAbort = function (reason) {
+        hidePresplash();
+        loaderUI.style.display = 'flex';
+        console.error('Engine aborted:', reason);
+      };
+
+      loaderUI.style.display = 'none';
+
+      if (deletedCharFiles.size > 0) {
+        enforceDeletedCharFiles();
+      }
+
+      if (!engineLoadedOnce) {
+        engineLoadedOnce = true;
+        await loadScriptFromBlob(virtualFiles.get('renpy-pre.js'));
+        await loadScriptFromBlob(virtualFiles.get('renpy.js'));
+      }
+    }
+
+    // Normalize webkitRelativePath so the top-level folder name is stripped
+    function normalizePath(file) {
+      const rel = file.webkitRelativePath || file.name;
+      const parts = rel.split('/');
+      if (parts.length > 1) {
+        parts.shift();
+      }
+      return parts.join('/').replace(/^\.\//, '');
+    }
+
+    // Intercept window.fetch() so Ren'Py assets resolve from in-memory Blob URLs
+    const originalFetch = window.fetch.bind(window);
+    window.fetch = async function (input, init) {
+      try {
+        const url = typeof input === 'string' ? input : (input && input.url ? input.url : '');
+        if (typeof url === 'string' && url.length > 0) {
+          if (url.startsWith('blob:') || url.startsWith('data:') || url.startsWith('http://') || url.startsWith('https://')) {
+            return originalFetch(input, init);
+          }
+
+          const decoded = decodeURIComponent(url);
+          const cleanName = decoded.split('?')[0].split('#')[0].replace(/^\.\//, '');
+          const blobKey = virtualFiles.has(cleanName)
+            ? cleanName
+            : Array.from(virtualFiles.keys()).find(k => cleanName.endsWith(k));
+          if (blobKey) {
+            return originalFetch(virtualFiles.get(blobKey), init);
+          }
+        }
+      } catch (err) {
+        console.error('Virtual fetch interception error:', err);
+      }
+      return originalFetch(input, init);
+    };
+
+    // Intercept XMLHttpRequest open() as a fallback for Emscripten data loading
+    const originalXhrOpen = XMLHttpRequest.prototype.open;
+    XMLHttpRequest.prototype.open = function (method, url, async, user, password) {
+      const isAsync = async === undefined ? true : Boolean(async);
+      if (!isAsync && this.responseType) {
+        try {
+          this.responseType = '';
+        } catch (e) {
+          console.warn('Could not reset responseType for synchronous XHR:', e);
+        }
+      }
+
+      try {
+        if (typeof url === 'string') {
+          if (url.startsWith('blob:') || url.startsWith('data:') || url.startsWith('http://') || url.startsWith('https://')) {
+            return originalXhrOpen.call(this, method, url, isAsync, user, password);
+          }
+
+          const decoded = decodeURIComponent(url);
+          const cleanName = decoded.split('?')[0].split('#')[0].replace(/^\.\//, '');
+          const blobKey = virtualFiles.has(cleanName)
+            ? cleanName
+            : Array.from(virtualFiles.keys()).find(k => cleanName.endsWith(k));
+          if (blobKey) {
+            return originalXhrOpen.call(this, method, virtualFiles.get(blobKey), isAsync, user, password);
+          }
+        }
+      } catch (err) {
+        console.error('Virtual XHR interception error:', err);
+      }
+      try {
+        return originalXhrOpen.call(this, method, url, isAsync, user, password);
+      } catch (err) {
+        console.warn('Blocked invalid relative XHR URL in offline context:', url);
+        return originalXhrOpen.call(this, method, 'data:application/octet-stream,', isAsync, user, password);
+      }
+    };
+
+    function loadScriptFromBlob(url) {
+      return new Promise((resolve, reject) => {
+        const s = document.createElement('script');
+        s.src = url;
+        s.async = false;
+        s.dataset.renpyBlob = '1';
+        s.onload = resolve;
+        s.onerror = () => reject(new Error('Failed to load script: ' + url));
+        document.body.appendChild(s);
+      });
+    }
+
+    folderInput.addEventListener('change', async (event) => {
+      try {
+        const files = Array.from(event.target.files || []);
+        if (!files.length) return;
+
+        virtualFiles.clear();
+        rawFiles.clear();
+        deletedCharFiles.clear();
+        pendingCharReload = false;
+
+        for (const file of files) {
+          const path = normalizePath(file);
+          rawFiles.set(path, file);
+          virtualFiles.set(path, URL.createObjectURL(file));
+        }
+
+        try {
+          await saveSessionToDB();
+        } catch (dbErr) {
+          console.warn('Could not cache session in IndexedDB:', dbErr);
+        }
+
+        await bootRenPy();
+      } catch (err) {
+        console.error(err);
+        loaderUI.style.display = 'flex';
+      }
+    });
+
+    // Auto-restore cached files when reloading after deleting character files
+    window.addEventListener('DOMContentLoaded', async () => {
+      try {
+        const { rawEntries, deletedList } = await loadSessionFromDB();
+        if (rawEntries && rawEntries.length > 0 && sessionStorage.getItem('ddlc_auto_reboot') === '1') {
+          sessionStorage.removeItem('ddlc_auto_reboot');
+          virtualFiles.clear();
+          rawFiles.clear();
+          deletedCharFiles.clear();
+
+          for (const [path, file] of rawEntries) {
+            rawFiles.set(path, file);
+            virtualFiles.set(path, URL.createObjectURL(file));
+          }
+          for (const name of deletedList) {
+            deletedCharFiles.add(name);
+          }
+
+          await bootRenPy();
+        }
+      } catch (err) {
+        console.warn('Auto-restore skipped:', err);
+      }
+    });
+
+    // Apply any previously deleted character files to the active Emscripten FS
+    function applyDeletedCharFiles(fs, dir) {
+      if (!fs || !dir || deletedCharFiles.size === 0) return false;
+      let removedAny = false;
+      for (const name of deletedCharFiles) {
+        const fullPath = joinFsPath(dir, name);
+        try {
+          fs.stat(fullPath);
+          fs.unlink(fullPath);
+          removedAny = true;
+        } catch (e) {
+          // File already removed or not extracted yet
+        }
+      }
+      if (removedAny && typeof fs.syncfs === 'function') {
+        try {
+          fs.syncfs(false, () => {});
+        } catch (e) {
+          // Ignore syncfs errors
+        }
+      }
+      return removedAny;
+    }
+
+    // Poll across extraction so deleted .chr files are removed as soon as they appear
+    function enforceDeletedCharFiles() {
+      if (enforceTimer) {
+        clearInterval(enforceTimer);
+      }
+      let attempts = 0;
+      enforceTimer = setInterval(() => {
+        attempts++;
+        if (deletedCharFiles.size === 0) {
+          clearInterval(enforceTimer);
+          enforceTimer = null;
+          return;
+        }
+        const fs = getEmscriptenFS();
+        if (fs) {
+          const dir = findCharactersDir(fs);
+          if (dir) {
+            applyDeletedCharFiles(fs, dir);
+          }
+        }
+        if (attempts > 120) {
+          clearInterval(enforceTimer);
+          enforceTimer = null;
+        }
+      }, 250);
+    }
+
+    // Restart game while preserving deleted .chr files
+    async function restartGameInPlace() {
+      try {
+        charStatusMsg.textContent = 'Saving state & restarting game...';
+        try {
+          await saveSessionToDB();
+        } catch (dbErr) {
+          console.warn('IndexedDB save skipped:', dbErr);
+        }
+
+        const fs = getEmscriptenFS();
+        const dir = fs ? findCharactersDir(fs) : null;
+        if (fs && dir) {
+          applyDeletedCharFiles(fs, dir);
+        }
+        enforceDeletedCharFiles();
+
+        if (location.protocol !== 'blob:' && location.protocol !== 'data:') {
+          sessionStorage.setItem('ddlc_auto_reboot', '1');
+          location.reload();
+          return;
+        }
+
+        if (typeof window.renpy_exec === 'function') {
+          try {
+            const execResult = window.renpy_exec('renpy.full_restart()');
+            if (execResult && typeof execResult.catch === 'function') {
+              execResult.catch((err) => {
+                if (err && String(err).includes('FullRestartException')) {
+                  return;
+                }
+                console.warn('renpy.full_restart() rejected:', err);
+              });
+            }
+            charStatusMsg.textContent = 'Game restarted — refreshing list...';
+            setTimeout(() => renderCharFolder(), 800);
+            return;
+          } catch (e) {
+            if (e && String(e).includes('FullRestartException')) {
+              charStatusMsg.textContent = 'Game restarted — refreshing list...';
+              setTimeout(() => renderCharFolder(), 800);
+              return;
+            }
+            console.warn('renpy.full_restart() failed:', e);
+          }
+        }
+
+        charStatusMsg.textContent = 'Files removed; restart or reload tab to update menu';
+      } catch (err) {
+        console.error('Restart failed:', err);
+        loaderUI.style.display = 'flex';
+      }
+    }
+
+    // --- Virtual characters/ Folder Explorer ---
+    const charExplorer = document.getElementById('charExplorer');
+    const charCloseBtn = document.getElementById('charCloseBtn');
+    const charRefreshBtn = document.getElementById('charRefreshBtn');
+    const charPathLabel = document.getElementById('charPathLabel');
+    const charList = document.getElementById('charList');
+    const charStatusMsg = document.getElementById('charStatusMsg');
+
+    function getEmscriptenFS() {
+      if (window.FS && typeof window.FS.readdir === 'function') return window.FS;
+      if (window.Module && window.Module.FS && typeof window.Module.FS.readdir === 'function') {
+        return window.Module.FS;
+      }
+      return null;
+    }
+
+    function findCharactersDir(fs) {
+      const candidates = [
+        '/characters',
+        '/game/characters',
+        '/renpy/characters',
+        '/DDLC-1.1.1-web/characters'
+      ];
+      for (const dir of candidates) {
+        try {
+          fs.readdir(dir);
+          return dir;
+        } catch (e) {
+          // Directory not at this path yet
+        }
+      }
+
+      try {
+        const rootEntries = fs.readdir('/').filter(name => name !== '.' && name !== '..');
+        for (const entry of rootEntries) {
+          const nested = `/${entry}/characters`;
+          try {
+            fs.readdir(nested);
+            return nested;
+          } catch (e) {
+            // Not here
+          }
+        }
+      } catch (e) {
+        // Root unreadable
+      }
+
+      return null;
+    }
+
+    function renderCharFolder() {
+      charList.innerHTML = '';
+      const fs = getEmscriptenFS();
+
+      if (!fs) {
+        charPathLabel.textContent = 'FS not ready';
+        charStatusMsg.textContent = 'Start the game first';
+        return;
+      }
+
+      const dir = findCharactersDir(fs);
+      if (!dir) {
+        charPathLabel.textContent = 'characters/ not found yet';
+        charStatusMsg.textContent = 'Try refreshing after the menu loads';
+        return;
+      }
+
+      charPathLabel.textContent = dir;
+      let entries = [];
+      try {
+        entries = fs.readdir(dir)
+          .filter(name => name !== '.' && name !== '..' && !deletedCharFiles.has(name));
+      } catch (err) {
+        charStatusMsg.textContent = 'Could not read folder';
+        return;
+      }
+
+      if (entries.length === 0) {
+        const empty = document.createElement('li');
+        empty.style.padding = '10px';
+        empty.style.color = '#888';
+        empty.style.textAlign = 'center';
+        empty.textContent = 'Folder is empty';
+        charList.appendChild(empty);
+        charStatusMsg.textContent = pendingCharReload ? 'Click Refresh & Reload' : '0 files';
+        return;
+      }
+
+      entries.forEach(name => {
+        const li = document.createElement('li');
+        li.className = 'char-item';
+
+        const span = document.createElement('span');
+        span.className = 'char-name';
+        span.textContent = name;
+
+        const btn = document.createElement('button');
+        btn.className = 'char-del-btn';
+        btn.textContent = 'Delete';
+        btn.addEventListener('click', async () => {
+          const fullPath = joinFsPath(dir, name);
+          try {
+            try {
+              fs.unlink(fullPath);
+            } catch (unlinkErr) {
+              // Ignore if already unlinked
+            }
+            deletedCharFiles.add(name);
+            pendingCharReload = true;
+            if (typeof fs.syncfs === 'function') {
+              try {
+                fs.syncfs(false, () => {});
+              } catch (syncErr) {
+                // Ignore syncfs errors
+              }
+            }
+            await saveSessionToDB();
+            enforceDeletedCharFiles();
+            renderCharFolder();
+            charStatusMsg.textContent = `Deleted ${name} — click Refresh & Reload`;
+            charRefreshBtn.textContent = 'Refresh & Reload';
+          } catch (err) {
+            console.error('Failed to handle delete for:', fullPath, err);
+            charStatusMsg.textContent = `Error deleting ${name}`;
+          }
+        });
+
+        li.appendChild(span);
+        li.appendChild(btn);
+        charList.appendChild(li);
+      });
+
+      charStatusMsg.textContent = pendingCharReload
+        ? `${entries.length} file${entries.length === 1 ? '' : 's'} — click Refresh & Reload`
+        : `${entries.length} file${entries.length === 1 ? '' : 's'}`;
+    }
+
+    window.toggleCharExplorer = function () {
+      const isOpen = charExplorer.classList.toggle('open');
+      if (isOpen) {
+        renderCharFolder();
+      }
+    };
+
+    charCloseBtn.addEventListener('click', () => {
+      charExplorer.classList.remove('open');
+    });
+
+    charRefreshBtn.addEventListener('click', () => {
+      if (pendingCharReload) {
+        pendingCharReload = false;
+        charRefreshBtn.textContent = 'Refresh';
+        restartGameInPlace();
+      } else {
+        renderCharFolder();
+      }
+    });
+  </script>
+</body>
+</html>
